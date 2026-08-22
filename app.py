@@ -3,7 +3,8 @@ import cv2
 import numpy as np
 import tempfile
 import os
-from tensorflow.keras.models import load_model
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import TimeDistributed, Conv2D, MaxPooling2D, Flatten, LSTM, Dense, Dropout
 
 # Cấu hình trang
 st.set_page_config(
@@ -15,12 +16,28 @@ st.set_page_config(
 IMAGE_HEIGHT, IMAGE_WIDTH = 64, 64
 SEQUENCE_LENGTH = 16
 
-# Nạp nhãn và mô hình
+# Khởi tạo kiến trúc và nạp trọng số
 @st.cache_resource
 def load_action_model():
-    model = load_model("model_video_3hanhvi.h5")
     with open("labels_video.txt", "r", encoding="utf-8") as f:
         labels = [line.strip() for line in f.readlines()]
+    
+    # Định nghĩa đúng kiến trúc mạng đã train trên Colab
+    model = Sequential([
+        TimeDistributed(Conv2D(16, (3, 3), activation='relu'), input_shape=(SEQUENCE_LENGTH, IMAGE_HEIGHT, IMAGE_WIDTH, 3)),
+        TimeDistributed(MaxPooling2D((2, 2))),
+        TimeDistributed(Conv2D(32, (3, 3), activation='relu')),
+        TimeDistributed(MaxPooling2D((2, 2))),
+        TimeDistributed(Flatten()),
+        
+        LSTM(32),
+        Dense(32, activation='relu'),
+        Dropout(0.3),
+        Dense(len(labels), activation='softmax')
+    ])
+    
+    # Nạp trọng số từ file h5 (bỏ qua lỗi lệch phiên bản Keras)
+    model.load_weights("model_video_3hanhvi.h5")
     return model, labels
 
 # Hàm trích xuất 16 khung hình từ video
@@ -54,7 +71,7 @@ confidence_threshold = st.sidebar.slider("Ngưỡng độ tin cậy cảnh báo 
 
 try:
     model, labels = load_action_model()
-    st.sidebar.success("✅ Đã nạp mô hình Video LRCN (CNN+LSTM)!")
+    st.sidebar.success("✅ Đã nạp mô hình Video LRCN (CNN+LSTM) thành công!")
 except Exception as e:
     st.sidebar.error(f"❌ Lỗi nạp mô hình: {e}")
     st.stop()
@@ -63,7 +80,6 @@ except Exception as e:
 uploaded_file = st.file_uploader("Tải lên video hành vi học sinh (.mp4, .avi, .mov)...", type=["mp4", "avi", "mov", "mkv"])
 
 if uploaded_file is not None:
-    # Lưu file tạm để OpenCV đọc
     tfile = tempfile.NamedTemporaryFile(delete=False)
     tfile.write(uploaded_file.read())
     video_path = tfile.name
@@ -98,7 +114,6 @@ if uploaded_file is not None:
         st.markdown("---")
         st.write("**Chi tiết phân bổ xác suất các hành vi:**")
         
-        # Bảng biểu đồ tiến trình xác suất
         label_display = {
             "Tap_trung": "Tập trung học tập",
             "Noi_chuyen": "Nói chuyện riêng",
@@ -111,5 +126,4 @@ if uploaded_file is not None:
             st.write(f"- {name}: **{val * 100:.1f}%**")
             st.progress(val)
 
-    # Xóa file tạm sau khi xử lý
     os.remove(video_path)
