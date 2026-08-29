@@ -5,7 +5,7 @@ import numpy as np
 import streamlit as st
 import tensorflow as tf
 from tensorflow.keras import Sequential
-from tensorflow.keras.layers import TimeDistributed, Conv2D, MaxPooling2D, GlobalAveragePooling2D, LSTM, Dense, Dropout
+from tensorflow.keras.layers import TimeDistributed, Conv2D, MaxPooling2D, GlobalAveragePooling2D, LSTM, Dense, Dropout, BatchNormalization
 
 # Cấu hình trang web
 st.set_page_config(page_title="Nhận Diện Hành Vi Học Sinh", page_icon="🎓", layout="wide")
@@ -26,14 +26,25 @@ LABEL_DISPLAY_MAP = {
 @st.cache_resource
 def load_action_model():
     model = Sequential([
+        # Khối CNN 1
         TimeDistributed(Conv2D(16, (3, 3), padding='same', activation='relu'), input_shape=(SEQUENCE_LENGTH, IMG_SIZE[0], IMG_SIZE[1], 3)),
+        TimeDistributed(BatchNormalization()),
         TimeDistributed(MaxPooling2D(pool_size=(2, 2))),
+        
+        # Khối CNN 2
         TimeDistributed(Conv2D(32, (3, 3), padding='same', activation='relu')),
+        TimeDistributed(BatchNormalization()),
         TimeDistributed(MaxPooling2D(pool_size=(2, 2))),
+        
+        # Khối CNN 3
         TimeDistributed(Conv2D(64, (3, 3), padding='same', activation='relu')),
+        TimeDistributed(BatchNormalization()),
         TimeDistributed(MaxPooling2D(pool_size=(2, 2))),
+        
+        # Gom đặc trưng & LSTM
         TimeDistributed(GlobalAveragePooling2D()),
         LSTM(64, return_sequences=False),
+        
         Dense(64, activation='relu'),
         Dropout(0.3),
         Dense(len(CLASSES), activation='sigmoid')
@@ -78,17 +89,17 @@ def extract_video_frames(video_path, sequence_length=16, img_size=(80, 80)):
         
     return np.array(frames)
 
-# Giao diện chính
-st.title("🎓 Hệ Thống Nhận Diện Hành Vi Học Sinh Qua Video")
+# ==================== GIAO DIỆN CHÍNH ====================
+st.title("🎓 Hệ Thống Nhận Diện Hành Vi Học Sinh")
 st.write("Mô hình AI Multi-label LRCN (CNN + LSTM) phát hiện đồng thời nhiều hành vi học đường.")
 
-# Tải mô hình
+# Nạp model
 model, loaded = load_action_model()
 if not loaded:
-    st.error(f"❌ Không tìm thấy tệp `{MODEL_PATH}` trên GitHub repository!")
+    st.error(f"❌ Không tìm thấy tệp `{MODEL_PATH}` trên GitHub!")
     st.stop()
 
-# Sidebar cấu hình
+# Cài đặt Sidebar
 st.sidebar.header("⚙️ Cài đặt phân tích")
 confidence_threshold = st.sidebar.slider(
     "Ngưỡng tin cậy nhận diện (%)",
@@ -115,7 +126,8 @@ if uploaded_file is not None:
                 temp_video_path = tfile.name
             
             frames_tensor = extract_video_frames(temp_video_path, SEQUENCE_LENGTH, IMG_SIZE)
-            os.remove(temp_video_path)
+            if os.path.exists(temp_video_path):
+                os.remove(temp_video_path)
             
             if frames_tensor is not None:
                 # Dự đoán xác suất
