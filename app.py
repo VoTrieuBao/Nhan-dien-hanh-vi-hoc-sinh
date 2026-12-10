@@ -1,5 +1,15 @@
 
 import os
+
+# CPU configuration - Streamlit Cloud
+os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
+os.environ["TF_ENABLE_ONEDNN_OPTS"] = "0"
+os.environ["TF_XLA_FLAGS"] = "--tf_xla_auto_jit=0"
+os.environ["OMP_NUM_THREADS"] = "1"
+os.environ["MKL_NUM_THREADS"] = "1"
+os.environ["TF_NUM_INTRAOP_THREADS"] = "1"
+os.environ["TF_NUM_INTEROP_THREADS"] = "1"
+
 import cv2
 import time
 import json
@@ -13,6 +23,11 @@ from pathlib import Path
 from datetime import datetime
 from collections import defaultdict, deque
 from ultralytics import YOLO
+
+tf.config.optimizer.set_jit(False)
+cv2.setNumThreads(1)
+cv2.ocl.setUseOpenCL(False)
+
 
 # =========================================================
 # 1. CAU HINH HE THONG
